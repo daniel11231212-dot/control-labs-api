@@ -1,126 +1,240 @@
+
 import { ControlLabsRepository } from '../repositories/control-labs.repository';
-import { Usuario, Ambiente, Equipo, Novedad, Rol, EstadoCuenta, EstadoAmbiente, EstadoEquipo, EstadoNovedad, Prioridad } from '../models/types';
-import { CrearUsuarioDTO, ActualizarUsuarioDTO, CrearAmbienteDTO, ActualizarAmbienteDTO, CrearEquipoDTO, ActualizarEquipoDTO, CrearNovedadDTO, ActualizarNovedadDTO } from '../dtos/control-labs.dto';
 import { DomainError } from '../errors/domain.error';
-import { newId, hashPassword } from '../utils/helpers';
+import {
+  CrearUsuarioDTO,
+  ActualizarUsuarioDTO,
+  CrearAmbienteDTO,
+  ActualizarAmbienteDTO,
+  CrearEquipoDTO,
+  ActualizarEquipoDTO,
+  CrearNovedadDTO,
+  ActualizarNovedadDTO
+} from '../dtos/control-labs.dto';
 
 export class ControlLabsService {
   constructor(private readonly repository: ControlLabsRepository) {}
 
-  private require<T>(item: T | undefined, message: string): T {
-    if (!item) throw new DomainError('NOT_FOUND', message);
-    return item;
+  async listUsers() {
+    return this.repository.users.findMany({
+      orderBy: { created_at: 'desc' }
+    });
   }
 
-  public listUsers(): Omit<Usuario, 'passwordHash'>[] {
-    return this.repository.usuarios.filter(u => !u.eliminado).map(({ passwordHash, ...u }) => u);
+  async createUser(input: CrearUsuarioDTO) {
+    if (!input.nombre || !input.email || !input.rol) {
+      throw new DomainError('VALIDATION_ERROR', 'nombre, email y rol son obligatorios');
+    }
+
+    const existing = await this.repository.users.findUnique({
+      where: { email: input.email }
+    });
+
+    if (existing) {
+      throw new DomainError('CONFLICT', 'El email ya está registrado');
+    }
+
+    return this.repository.users.create({
+      data: {
+        nombre: input.nombre,
+        email: input.email,
+        rol: input.rol,
+        activo: true
+      }
+    });
   }
 
-  public createUser(input: CrearUsuarioDTO): Omit<Usuario, 'passwordHash'> {
-    const { nombre, email, password, rol } = input ?? {} as CrearUsuarioDTO;
-    if (!nombre || !email || !password || !['estudiante', 'docente', 'administrador'].includes(rol)) throw new DomainError('VALIDATION_ERROR', 'nombre, email, password y rol válido son obligatorios');
-    if (this.repository.usuarios.some(u => u.email === email && !u.eliminado)) throw new DomainError('CONFLICT', 'El email ya está registrado');
-    const user: Usuario = { id: newId(), nombre, email, passwordHash: hashPassword(password), rol, estado: 'activo', eliminado: false, creadoEn: new Date().toISOString() };
-    this.repository.usuarios.push(user);
-    const { passwordHash, ...publicUser } = user;
-    return publicUser;
+  async getUser(id: string) {
+    const user = await this.repository.users.findUnique({ where: { id } });
+
+    if (!user) throw new DomainError('NOT_FOUND', 'Usuario no encontrado');
+
+    return user;
   }
 
-  public getUser(id: string): Omit<Usuario, 'passwordHash'> {
-    const user = this.require(this.repository.usuarios.find(u => u.id === id && !u.eliminado), 'Usuario no encontrado');
-    const { passwordHash, ...publicUser } = user;
-    return publicUser;
+  async updateUser(id: string, input: ActualizarUsuarioDTO) {
+    await this.getUser(id);
+
+    return this.repository.users.update({
+      where: { id },
+      data: input
+    });
   }
 
-  public updateUser(id: string, input: ActualizarUsuarioDTO): Omit<Usuario, 'passwordHash'> {
-    const user = this.require(this.repository.usuarios.find(u => u.id === id && !u.eliminado), 'Usuario no encontrado');
-    const changes = Object.fromEntries(Object.entries(input ?? {}).filter(([,v]) => v !== undefined));
-    if (!Object.keys(changes).length) throw new DomainError('VALIDATION_ERROR', 'Envíe al menos uno de: rol, estado, password');
-    if (input.rol && !['estudiante', 'docente', 'administrador'].includes(input.rol)) throw new DomainError('VALIDATION_ERROR', 'Rol inválido');
-    if (input.estado && !['activo', 'inactivo', 'suspendido'].includes(input.estado)) throw new DomainError('VALIDATION_ERROR', 'Estado de cuenta inválido');
-    if (input.rol) user.rol = input.rol;
-    if (input.estado) user.estado = input.estado;
-    if (input.password) user.passwordHash = hashPassword(input.password);
-    const { passwordHash, ...publicUser } = user;
-    return publicUser;
+  async deleteUser(id: string) {
+    await this.getUser(id);
+
+    return this.repository.users.update({
+      where: { id },
+      data: { activo: false }
+    });
   }
 
-  public deleteUser(id: string): void {
-    const user = this.require(this.repository.usuarios.find(u => u.id === id && !u.eliminado), 'Usuario no encontrado');
-    user.eliminado = true;
-    user.estado = 'inactivo';
+  async listRooms() {
+    return this.repository.rooms.findMany({
+      orderBy: { nombre: 'asc' }
+    });
   }
 
-  public listRooms(): Ambiente[] { return this.repository.ambientes; }
+  async createRoom(input: CrearAmbienteDTO) {
+    if (!input.nombre || !input.bloque || !Number.isInteger(input.capacidad_pcs) || input.capacidad_pcs <= 0) {
+      throw new DomainError('VALIDATION_ERROR', 'nombre, bloque y capacidad_pcs válida son obligatorios');
+    }
 
-  public createRoom(input: CrearAmbienteDTO): Ambiente {
-    const { nombre, ubicacion, capacidad } = input ?? {} as CrearAmbienteDTO;
-    if (!nombre || !ubicacion || !Number.isInteger(capacidad) || capacidad <= 0) throw new DomainError('VALIDATION_ERROR', 'nombre, ubicacion y capacidad (entero > 0) son obligatorios');
-    const room: Ambiente = { id: newId(), nombre, ubicacion, capacidad, estado: 'operativo' };
-    this.repository.ambientes.push(room);
-    return room;
+    return this.repository.rooms.create({
+      data: {
+        nombre: input.nombre,
+        bloque: input.bloque,
+        capacidad_pcs: input.capacidad_pcs
+      }
+    });
   }
 
-  public updateRoom(id: string, input: ActualizarAmbienteDTO): Ambiente {
-    const room = this.require(this.repository.ambientes.find(x => x.id === id), 'Ambiente no encontrado');
-    const changes = Object.fromEntries(Object.entries(input ?? {}).filter(([,v]) => v !== undefined));
-    if (!Object.keys(changes).length) throw new DomainError('VALIDATION_ERROR', 'No hay campos para actualizar');
-    if (input.capacidad !== undefined && (!Number.isInteger(input.capacidad) || input.capacidad <= 0)) throw new DomainError('VALIDATION_ERROR', 'capacidad debe ser un entero > 0');
-    if (input.estado && !['operativo', 'mantenimiento', 'inactivo'].includes(input.estado)) throw new DomainError('VALIDATION_ERROR', 'Estado de ambiente inválido');
-    Object.assign(room, input);
-    return room;
+  async updateRoom(id: string, input: ActualizarAmbienteDTO) {
+    const room = await this.repository.rooms.findUnique({ where: { id } });
+
+    if (!room) throw new DomainError('NOT_FOUND', 'Ambiente no encontrado');
+
+    return this.repository.rooms.update({
+      where: { id },
+      data: input
+    });
   }
 
-  public listEquipment(ambienteId?: string): Equipo[] {
-    return this.repository.equipos.filter(e => !ambienteId || e.ambienteId === ambienteId);
+  async listEquipment(roomId?: string) {
+    return this.repository.equipment.findMany({
+      where: roomId ? { room_id: roomId } : undefined,
+      include: { rooms: true },
+      orderBy: { tipo: 'asc' }
+    });
   }
 
-  public createEquipment(input: CrearEquipoDTO): Equipo {
-    const { nombre, serial, ambienteId } = input ?? {} as CrearEquipoDTO;
-    if (!nombre || !serial || !ambienteId) throw new DomainError('VALIDATION_ERROR', 'nombre, serial y ambienteId son obligatorios');
-    if (!this.repository.ambientes.some(a => a.id === ambienteId)) throw new DomainError('NOT_FOUND', 'Ambiente no encontrado');
-    if (this.repository.equipos.some(e => e.serial === serial)) throw new DomainError('CONFLICT', 'El serial ya está registrado');
-    const equipment: Equipo = { id: newId(), nombre, serial, ambienteId, estado: 'operativo' };
-    this.repository.equipos.push(equipment);
-    return equipment;
+  async createEquipment(input: CrearEquipoDTO) {
+    if (!input.placa_sena || !input.codigo_activo || !input.tipo || !input.room_id) {
+      throw new DomainError('VALIDATION_ERROR', 'placa_sena, codigo_activo, tipo y room_id son obligatorios');
+    }
+
+    const room = await this.repository.rooms.findUnique({
+      where: { id: input.room_id }
+    });
+
+    if (!room) throw new DomainError('NOT_FOUND', 'Ambiente no encontrado');
+
+    return this.repository.equipment.create({
+      data: {
+        placa_sena: input.placa_sena,
+        codigo_activo: input.codigo_activo,
+        tipo: input.tipo,
+        room_id: input.room_id
+      }
+    });
   }
 
-  public updateEquipment(id: string, input: ActualizarEquipoDTO): Equipo {
-    const equipment = this.require(this.repository.equipos.find(e => e.id === id), 'Equipo no encontrado');
-    const changes = Object.fromEntries(Object.entries(input ?? {}).filter(([,v]) => v !== undefined));
-    if (!Object.keys(changes).length) throw new DomainError('VALIDATION_ERROR', 'No hay campos para actualizar');
-    if (input.estado && !['operativo', 'mantenimiento', 'dañado', 'baja'].includes(input.estado)) throw new DomainError('VALIDATION_ERROR', 'Estado de equipo inválido');
-    if (input.ambienteId && !this.repository.ambientes.some(a => a.id === input.ambienteId)) throw new DomainError('NOT_FOUND', 'Ambiente no encontrado');
-    Object.assign(equipment, input);
-    return equipment;
+  async updateEquipment(id: string, input: ActualizarEquipoDTO) {
+    const equipment = await this.repository.equipment.findUnique({ where: { id } });
+
+    if (!equipment) throw new DomainError('NOT_FOUND', 'Equipo no encontrado');
+
+    return this.repository.equipment.update({
+      where: { id },
+      data: input
+    });
   }
 
-  public listIncidents(): Novedad[] { return this.repository.novedades; }
+  async listIncidents() {
+    const incidents = await this.repository.incidents.findMany({
+      include: {
+        equipment: true,
+        users: true
+      },
+      orderBy: { created_at: 'desc' }
+    });
 
-  public createIncident(input: CrearNovedadDTO): Novedad {
-    const { descripcion, prioridad = 'media', equipoId, ambienteId, reportadoPor } = input ?? {} as CrearNovedadDTO;
-    if (!descripcion || (!equipoId && !ambienteId)) throw new DomainError('VALIDATION_ERROR', 'descripcion y al menos un equipoId o ambienteId son obligatorios');
-    if (!['baja', 'media', 'critica'].includes(prioridad)) throw new DomainError('VALIDATION_ERROR', 'Prioridad inválida');
-    if (equipoId && !this.repository.equipos.some(e => e.id === equipoId)) throw new DomainError('NOT_FOUND', 'Equipo no encontrado');
-    if (ambienteId && !this.repository.ambientes.some(a => a.id === ambienteId)) throw new DomainError('NOT_FOUND', 'Ambiente no encontrado');
-    const incident: Novedad = { id: newId(), descripcion, prioridad, estado: 'pendiente', equipoId, ambienteId, reportadoPor, creadoEn: new Date().toISOString() };
-    this.repository.novedades.push(incident);
-    return incident;
+    return incidents.map(incident => ({
+      ...incident,
+      id: incident.id.toString()
+    }));
   }
 
-  public updateIncident(id: string, input: ActualizarNovedadDTO): Novedad {
-    const incident = this.require(this.repository.novedades.find(n => n.id === id), 'Novedad no encontrada');
-    if (!input || !(['pendiente', 'en_proceso', 'resuelto'] as string[]).includes(input.estado)) throw new DomainError('VALIDATION_ERROR', 'estado debe ser: pendiente | en_proceso | resuelto');
-    incident.estado = input.estado;
-    return incident;
-  }
+  async createIncident(input: CrearNovedadDTO) {
+    if (!input.descripcion || !input.equipment_id || !input.reported_by) {
+      throw new DomainError('VALIDATION_ERROR', 'descripcion, equipment_id y reported_by son obligatorios');
+    }
 
-  public dashboard() {
+    const equipment = await this.repository.equipment.findUnique({
+      where: { id: input.equipment_id }
+    });
+
+    if (!equipment) throw new DomainError('NOT_FOUND', 'Equipo no encontrado');
+
+    const user = await this.repository.users.findUnique({
+      where: { id: input.reported_by }
+    });
+
+    if (!user) throw new DomainError('NOT_FOUND', 'Usuario reportante no encontrado');
+
+    const incident = await this.repository.incidents.create({
+      data: {
+        descripcion: input.descripcion,
+        prioridad: input.prioridad ?? 'MEDIA',
+        equipment_id: input.equipment_id,
+        reported_by: input.reported_by
+      }
+    });
+
     return {
-      usuarios: this.repository.usuarios.filter(u => !u.eliminado).length,
-      ambientesActivos: this.repository.ambientes.filter(a => a.estado === 'operativo').length,
-      equiposOperativos: this.repository.equipos.filter(e => e.estado === 'operativo').length,
-      novedadesCriticasSinResolver: this.repository.novedades.filter(n => n.prioridad === 'critica' && n.estado !== 'resuelto').length
+      ...incident,
+      id: incident.id.toString()
+    };
+  }
+
+  async updateIncident(id: string, input: ActualizarNovedadDTO) {
+    if (!/^\d+$/.test(id)) {
+      throw new DomainError('VALIDATION_ERROR', 'El identificador de la novedad no es válido');
+    }
+
+    const incidentId = BigInt(id);
+
+    const incident = await this.repository.incidents.findUnique({
+      where: { id: incidentId }
+    });
+
+    if (!incident) throw new DomainError('NOT_FOUND', 'Novedad no encontrada');
+
+    const updatedIncident = await this.repository.incidents.update({
+      where: { id: incidentId },
+      data: { estado: input.estado }
+    });
+
+    return {
+      ...updatedIncident,
+      id: updatedIncident.id.toString()
+    };
+  }
+
+  async dashboard() {
+    const [
+      usuarios,
+      ambientesActivos,
+      equiposOperativos,
+      novedadesCriticasSinResolver
+    ] = await Promise.all([
+      this.repository.users.count({ where: { activo: true } }),
+      this.repository.rooms.count({ where: { estado: 'OPERATIVO' } }),
+      this.repository.equipment.count({ where: { estado: 'OPERATIVO' } }),
+      this.repository.incidents.count({
+        where: {
+          prioridad: 'ALTA',
+          estado: { not: 'RESUELTA' }
+        }
+      })
+    ]);
+
+    return {
+      usuarios,
+      ambientesActivos,
+      equiposOperativos,
+      novedadesCriticasSinResolver
     };
   }
 }

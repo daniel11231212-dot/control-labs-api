@@ -1,15 +1,10 @@
-import { Usuario, Ambiente, Equipo, Novedad } from '../models/types';
 
-export interface ControlLabsRepository {
-  usuarios: Usuario[];
-  ambientes: Ambiente[];
-  equipos: Equipo[];
-  novedades: Novedad[];
-}
+import { prisma } from '../db/prisma';
 
-export class MemoryControlLabsRepository implements ControlLabsRepository {
-  public usuarios: Usuario[] = [];
-  public ambientes: Ambiente[] = [];
-  public equipos: Equipo[] = [];
-  public novedades: Novedad[] = [];
+export class ControlLabsRepository {
+  public readonly users = prisma.users;
+  public readonly rooms = prisma.rooms;
+  public readonly equipment = prisma.equipment;
+  public readonly incidents = prisma.incidents;
+  public readonly loans = prisma.loans;
 }

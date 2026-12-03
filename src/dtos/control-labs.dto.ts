@@ -1,10 +1,50 @@
-import { Rol, EstadoCuenta, EstadoAmbiente, EstadoEquipo, EstadoNovedad, Prioridad } from '../models/types';
 
-export interface CrearUsuarioDTO { nombre: string; email: string; password: string; rol: Rol }
-export interface ActualizarUsuarioDTO { rol?: Rol; estado?: EstadoCuenta; password?: string }
-export interface CrearAmbienteDTO { nombre: string; ubicacion: string; capacidad: number }
-export interface ActualizarAmbienteDTO { nombre?: string; ubicacion?: string; capacidad?: number; estado?: EstadoAmbiente }
-export interface CrearEquipoDTO { nombre: string; serial: string; ambienteId: string }
-export interface ActualizarEquipoDTO { nombre?: string; serial?: string; ambienteId?: string; estado?: EstadoEquipo }
-export interface CrearNovedadDTO { descripcion: string; prioridad?: Prioridad; equipoId?: string; ambienteId?: string; reportadoPor?: string }
-export interface ActualizarNovedadDTO { estado: EstadoNovedad }
+export interface CrearUsuarioDTO {
+  nombre: string;
+  email: string;
+  rol: 'ADMIN' | 'GUARDA' | 'INSTRUCTOR';
+}
+
+export interface ActualizarUsuarioDTO {
+  rol?: 'ADMIN' | 'GUARDA' | 'INSTRUCTOR';
+  activo?: boolean;
+}
+
+export interface CrearAmbienteDTO {
+  nombre: string;
+  bloque: string;
+  capacidad_pcs: number;
+}
+
+export interface ActualizarAmbienteDTO {
+  nombre?: string;
+  bloque?: string;
+  capacidad_pcs?: number;
+  estado?: 'OPERATIVO' | 'MANTENIMIENTO' | 'FUERA_DE_SERVICIO';
+}
+
+export interface CrearEquipoDTO {
+  placa_sena: string;
+  codigo_activo: string;
+  tipo: 'COMPUTADOR' | 'MOUSE' | 'TECLADO' | 'CARGADOR' | 'TELEVISOR' | 'CONTROL_TV';
+  room_id: string;
+}
+
+export interface ActualizarEquipoDTO {
+  placa_sena?: string;
+  codigo_activo?: string;
+  tipo?: 'COMPUTADOR' | 'MOUSE' | 'TECLADO' | 'CARGADOR' | 'TELEVISOR' | 'CONTROL_TV';
+  room_id?: string;
+  estado?: 'OPERATIVO' | 'MANTENIMIENTO' | 'FUERA_DE_SERVICIO';
+}
+
+export interface CrearNovedadDTO {
+  descripcion: string;
+  prioridad?: 'BAJA' | 'MEDIA' | 'ALTA';
+  equipment_id: string;
+  reported_by: string;
+}
+
+export interface ActualizarNovedadDTO {
+  estado: 'PENDIENTE' | 'EN_PROCESO' | 'RESUELTA';
+}
